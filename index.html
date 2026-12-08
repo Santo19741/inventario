@@ -15,11 +15,21 @@
 <style>
   :root{
     --bg:#f4f3ef; --card:#fff; --ink:#1d1d1b; --muted:#6b6a65; --line:#e2e0d9;
-    --accent:#b4441c; --accent-ink:#fff; --ok:#2f7a3e; --warn:#9a6a00;
+    --accent:#b4441c; --accent-ink:#fff; --ok:#2f7a3e; --warn:#9a6a00; --danger:#a32020;
+    --head:#1d1d1b; --soft:#faf9f6; --hair:#f0eee8; --field:#fff;
+    color-scheme:light;
+  }
+  :root[data-theme=dark]{
+    --bg:#151514; --card:#1f1f1d; --ink:#ecebe6; --muted:#9d9b94; --line:#34332f;
+    --accent:#d0582a; --accent-ink:#fff; --ok:#5fb26f; --warn:#d2a23a; --danger:#e06464;
+    --head:#0d0d0c; --soft:#262623; --hair:#2a2927; --field:#171716;
+    color-scheme:dark;
   }
   *{box-sizing:border-box}
   body{margin:0;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-  header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff}
+  header{position:sticky;top:0;z-index:10;background:var(--head);color:#fff}
+  .theme-btn{background:transparent;border:1px solid #ffffff33;color:#fff;width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:17px;line-height:1;flex:none}
+  .theme-btn:hover{background:#ffffff1f}
   .bar{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:10px 16px}
   .bar h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
   nav{display:flex;gap:4px;margin-left:auto}
@@ -32,15 +42,15 @@
   .grow{flex:1}
   .muted{color:var(--muted)}
   .small{font-size:13px}
-  button.btn{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 12px;border-radius:7px;cursor:pointer}
+  button.btn{font:inherit;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:7px 12px;border-radius:7px;cursor:pointer}
   button.btn:hover{border-color:#bdbab1}
   button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-  button.danger{color:#a32020}
-  input[type=text],input[type=search],input[type=date]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff}
+  button.danger{color:var(--danger)}
+  input[type=text],input[type=search],input[type=date]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--field);color:var(--ink)}
   .progress{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px}
   .progress>div{height:100%;background:var(--ok);width:0;transition:width .2s}
   .sect{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:14px;overflow:hidden}
-  .sect-h{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#faf9f6;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+  .sect-h{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--soft);border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
   .sect-h h2{font-size:14px;margin:0;font-weight:650;letter-spacing:.3px}
   .sect-h .cnt{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
   .sect-h .cnt.done{color:var(--ok);font-weight:600}
@@ -50,12 +60,12 @@
   .colhead,.it{display:grid;grid-template-columns:1fr 92px 92px 34px;gap:8px;align-items:center;padding:6px 14px}
   .colhead{font-size:12px;color:var(--muted);padding-top:8px;padding-bottom:2px}
   .colhead span:nth-child(2),.colhead span:nth-child(3){text-align:center}
-  .it{border-top:1px solid #f0eee8}
+  .it{border-top:1px solid var(--hair)}
   .it:first-of-type{border-top:0}
   .it.counted .name{color:var(--ok)}
   .it .name{overflow-wrap:anywhere}
   .it .note-txt{display:block;font-size:12px;color:var(--warn)}
-  .it input.q{width:100%;font:inherit;text-align:center;padding:7px 4px;border:1px solid var(--line);border-radius:7px;font-variant-numeric:tabular-nums}
+  .it input.q{width:100%;font:inherit;text-align:center;padding:7px 4px;border:1px solid var(--line);border-radius:7px;font-variant-numeric:tabular-nums;background:var(--field);color:var(--ink)}
   .it input.q:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
   .notebtn{border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:16px;padding:4px;border-radius:6px}
   .notebtn.has{color:var(--warn)}
@@ -69,16 +79,16 @@
   .edit-sect{margin-bottom:18px}
   .edit-row{display:flex;gap:6px;align-items:center;padding:4px 0}
   .edit-row input{flex:1}
-  .icon{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;width:32px;height:32px;cursor:pointer;color:var(--muted)}
+  .icon{font:inherit;border:1px solid var(--line);background:var(--field);border-radius:6px;width:32px;height:32px;cursor:pointer;color:var(--muted)}
   .icon:hover{color:var(--ink)}
-  dialog{border:0;border-radius:12px;padding:0;max-width:760px;width:calc(100% - 32px)}
+  dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;padding:0;max-width:760px;width:calc(100% - 32px)}
   dialog::backdrop{background:#0006}
   .dlg-h{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
   .dlg-h h3{margin:0;font-size:16px}
   .dlg-b{padding:14px 16px;max-height:70vh;overflow:auto}
-  .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
   .toast.on{opacity:1}
-  .diff-pos{color:var(--ok)} .diff-neg{color:#a32020}
+  .diff-pos{color:var(--ok)} .diff-neg{color:var(--danger)}
   @media (max-width:560px){
     .colhead,.it{grid-template-columns:1fr 70px 70px 30px;padding-left:10px;padding-right:10px}
     .bar h1{display:none}
@@ -103,6 +113,7 @@
       <button data-tab="hist">Storico</button>
       <button data-tab="items">Articoli</button>
     </nav>
+    <button class="theme-btn" id="btnTheme" title="Giorno / notte" aria-label="Cambia tema giorno/notte">☾</button>
   </div>
 </header>
 
@@ -143,6 +154,10 @@
     </div>
 
     <div id="sections"></div>
+    <div class="row noprint" style="margin-bottom:24px">
+      <button class="btn" id="btnAddCat2">+ Nuova categoria</button>
+      <button class="btn" id="btnManage">Modifica o elimina categorie</button>
+    </div>
   </section>
 
   <!-- STORICO -->
@@ -158,7 +173,7 @@
     <div class="card">
       <div class="row">
         <strong class="grow">Articoli e categorie</strong>
-        <button class="btn" id="btnAddCat">+ Categoria</button>
+        <button class="btn primary" id="btnAddCat">+ Nuova categoria</button>
       </div>
       <p class="muted small">Le modifiche si salvano da sole. Eliminare un articolo non lo toglie dagli inventari già salvati.</p>
       <div class="row" style="gap:8px;margin-bottom:12px">
@@ -187,6 +202,28 @@
 <div class="toast" id="toast"></div>
 
 <script>
+/* ---------------- GIORNO / NOTTE ---------------- */
+(() => {
+  const root = document.documentElement, btn = document.getElementById('btnTheme');
+  const meta = document.querySelector('meta[name=theme-color]');
+  let saved = null; try { saved = localStorage.getItem('inventario.theme'); } catch {}
+  const apply = t => {
+    root.dataset.theme = t;
+    btn.textContent = t === 'dark' ? '☀' : '☾';
+    btn.title = t === 'dark' ? 'Passa al tema giorno' : 'Passa al tema notte';
+    meta.content = t === 'dark' ? '#0d0d0c' : '#1d1d1b';
+  };
+  apply(saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  btn.onclick = () => {
+    const t = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    apply(t); try { localStorage.setItem('inventario.theme', t); } catch {}
+  };
+  // in stampa sempre chiaro
+  let before;
+  addEventListener('beforeprint', () => { before = root.dataset.theme; root.dataset.theme = 'light'; });
+  addEventListener('afterprint', () => { if (before) root.dataset.theme = before; });
+})();
+
 const KEY = 'inventario.v1';
 
 const DEFAULT_CATALOG = {
@@ -251,6 +288,8 @@ function renderCount(){
             <input class="q" data-f="b" inputmode="decimal" value="${esc(String(c.b ?? '').replace('.', ','))}" aria-label="${esc(S.cols[1])} ${esc(i.name)}">
             <button class="notebtn ${c.n ? 'has' : ''}" title="Nota">✎</button>
           </div>`; }).join('')}
+        ${s.items.length ? '' : '<div class="muted small" style="padding:8px 14px">Categoria vuota: aggiungi il primo articolo.</div>'}
+        <div class="noprint" style="padding:8px 14px 12px"><button class="btn small" data-addit="${s.id}">+ Articolo</button></div>
       </div>
     </div>`).join('');
   applyFilter(); updateProgress();
@@ -306,6 +345,12 @@ $sections.addEventListener('focusin', e => { if (e.target.matches('input.q')) e.
 $sections.addEventListener('click', e => {
   const h = e.target.closest('.sect-h');
   if (h) { const sec = h.parentElement; sec.classList.toggle('closed'); S.closed[sec.dataset.sect] = sec.classList.contains('closed'); save(); return; }
+  const ad = e.target.closest('[data-addit]');
+  if (ad) {
+    const s = S.catalog.find(x => x.id === ad.dataset.addit);
+    const n = prompt('Nome del nuovo articolo in ' + s.name + ':'); if (!n || !n.trim()) return;
+    s.items.push({ id: uid(), name: n.trim() }); save(); renderCount(); toast('Articolo aggiunto'); return;
+  }
   const nb = e.target.closest('.notebtn');
   if (nb) {
     const row = nb.closest('.it'), id = row.dataset.id;
@@ -420,7 +465,7 @@ function renderEdit(){
         <input type="text" value="${esc(s.name)}" data-k="sname" style="font-weight:650">
         <button class="icon" data-act="sup" title="Sposta su">↑</button>
         <button class="icon" data-act="sdown" title="Sposta giù">↓</button>
-        <button class="icon" data-act="sdel" title="Elimina categoria">✕</button>
+        <button class="btn danger" data-act="sdel">Elimina categoria</button>
       </div>
       <div style="padding-left:18px">
         ${s.items.map((i, ii) => `
@@ -459,10 +504,13 @@ $edit.addEventListener('click', e => {
   }
   save(); renderEdit();
 });
-document.getElementById('btnAddCat').onclick = () => {
-  const n = prompt('Nome della nuova categoria:'); if (!n || !n.trim()) return;
-  S.catalog.push({ id: uid(), name: n.trim().toUpperCase(), items: [] }); save(); renderEdit();
-};
+function addCategory(){
+  const n = prompt('Nome della nuova categoria:'); if (!n || !n.trim()) return false;
+  S.catalog.push({ id: uid(), name: n.trim().toUpperCase(), items: [] }); save(); toast('Categoria aggiunta'); return true;
+}
+document.getElementById('btnAddCat').onclick = () => { if (addCategory()) renderEdit(); };
+document.getElementById('btnAddCat2').onclick = () => { if (addCategory()) renderCount(); };
+document.getElementById('btnManage').onclick = () => document.querySelector('nav [data-tab=items]').click();
 ['col1','col2'].forEach((id, k) => document.getElementById(id).onchange = e => { S.cols[k] = e.target.value.trim() || S.cols[k]; save(); });
 
 document.getElementById('btnBackup').onclick = () => download(`inventario_backup_${today()}.json`, JSON.stringify(S, null, 1), 'application/json');
