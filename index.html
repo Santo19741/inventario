@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inventario</title>
+<meta name="theme-color" content="#1d1d1b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" id="appleIcon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inventario">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
   :root{
     --bg:#f4f3ef; --card:#fff; --ink:#1d1d1b; --muted:#6b6a65; --line:#e2e0d9;
@@ -101,6 +109,14 @@
 <main>
   <!-- CONTEGGIO -->
   <section class="panel on" id="p-count">
+    <div class="card row noprint hidden" id="installCard">
+      <div class="grow">
+        <strong>Installa sul telefono</strong>
+        <div class="small muted">La apri dalla schermata Home come un'app, anche senza internet.</div>
+      </div>
+      <button class="btn primary" id="btnInstall">Installa</button>
+      <button class="btn" id="btnInstallNo">Non ora</button>
+    </div>
     <div class="card">
       <div class="row">
         <div class="grow">
@@ -462,6 +478,43 @@ document.getElementById('fileRestore').onchange = async e => {
   } catch { alert('File di backup non valido.'); }
   e.target.value = '';
 };
+
+/* ---------------- APP SUL TELEFONO ---------------- */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+
+// iPhone vuole un'icona PNG: la disegno dall'SVG
+(() => {
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = c.height = 180;
+    c.getContext('2d').drawImage(img, 0, 0, 180, 180);
+    try { document.getElementById('appleIcon').href = c.toDataURL('image/png'); } catch {}
+  };
+  img.src = 'icon.svg';
+})();
+
+(() => {
+  const card = document.getElementById('installCard');
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const dismissed = () => { try { return localStorage.getItem('inventario.noInstall') === '1'; } catch { return false; } };
+  let prompt = null;
+  if (standalone || dismissed()) return;
+  if (isIOS) card.classList.remove('hidden');
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; card.classList.remove('hidden'); });
+  window.addEventListener('appinstalled', () => card.classList.add('hidden'));
+  document.getElementById('btnInstallNo').onclick = () => { card.classList.add('hidden'); try { localStorage.setItem('inventario.noInstall', '1'); } catch {} };
+  document.getElementById('btnInstall').onclick = async () => {
+    if (prompt) { prompt.prompt(); await prompt.userChoice; prompt = null; card.classList.add('hidden'); return; }
+    document.getElementById('dlgTitle').textContent = 'Installa su iPhone';
+    document.getElementById('dlgBody').innerHTML = `<ol style="padding-left:20px;line-height:1.8;margin:0">
+      <li>Apri questa pagina con <strong>Safari</strong></li>
+      <li>Tocca il pulsante <strong>Condividi</strong> (il quadrato con la freccia in su)</li>
+      <li>Scegli <strong>Aggiungi alla schermata Home</strong></li>
+      <li>Tocca <strong>Aggiungi</strong></li></ol>`;
+    document.getElementById('dlg').showModal();
+  };
+})();
 
 renderCount();
 </script>
