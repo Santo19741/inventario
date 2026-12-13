@@ -286,12 +286,17 @@
 
 const KEY = 'inventario.v1';
 
+const SALSE_DIP = ['Ketchup','Maionese','Original','BBQ','Too hot for you','Spicy creamy','Curry','Garlic','Mostarda'];
+const SALSE_BOTT = ['Ketchup','Cheese','Sandwich','Original'];
+
 const DEFAULT_CATALOG = {
   'CELLA NEGATIVA': ['Tender crispy','Hotwings','Cob','Filetti','Value','Nuggets','Veggie','Bacon flakes','Tortilla','Bun brioche','Bun sesame (core)','Bun mini','Bun value','Pita','Cheesebite','Pannocchie','Torta'],
   'SECCO EDIBILE': ['Farina','Olio','Mix OR','Mix spicy','Pure','Gravy','Cetriolini','Mellin','Nusquik'],
   'BIB E BIBITE': ['Bib pepsi','Bib pepsi 0','Bib te pesca','Bib te limone','Bib arancia','Bib 7up','Pepsi lattina','Pepsi 0 lattina','Birra lattina','Miranda','Lipton pesca','7UP lattina','Redbull','Redbull Pink','Redbull 0','Redbull sugarfree','Te deteinato San Benedetto','Acqua naturale','Acqua frizzante'],
   'SECCO NON EDIBILE': ['Incarti pata s','Incarti pata m','Incarti pata l','Incarti wrap','Incarti premium','Incarti value','Incarti classic','Tovagliette','Coltelli','Forchette','Cucchiai','Sacchetti add on','Sacchetti pannocchie','Bkt piccolo','Mini Sundae','Sundae','Deluxe','Snackbox','Boxmeal','JR Meal','Pot piccoli','Tappi pot piccoli','Cannucce','Giochi bambini','Bkt grandi','Bicchieri 0.3','Bicchieri 0.4','Bicchieri 0.5','Tappi','Portabicchieri','Buste manico','Adesivi deliveroo','Sharingbox','Inserti sharing box'],
-  'PROMO': ['Black bun','Mayo green bott','BBQ Cola bottiglia','Mayo green dips','BBQ Cola dips','Bustine doom-dust','Boxmeal doom','Bktx1 doom','Coperchi bkt x1 doom','Giochi doom','Clamshell doom']
+  'PROMO': ['Black bun','Mayo green bott','BBQ Cola bottiglia','Mayo green dips','BBQ Cola dips','Bustine doom-dust','Boxmeal doom','Bktx1 doom','Coperchi bkt x1 doom','Giochi doom','Clamshell doom'],
+  'SALSE DIP': SALSE_DIP,
+  'SALSE BOTTIGLIA': SALSE_BOTT
 };
 
 /* A meta' mese si conta solo il food: le categorie non edibili restano fuori. */
@@ -369,6 +374,15 @@ function migrate(st){
   st.current.mode = st.current.mode === 'half' ? 'half' : 'full';
   st.current.notes ||= {};
   (st.catalog || []).forEach(s => { if (typeof s.half !== 'boolean') s.half = !HALF_OFF.test(s.name); });
+  // Le salse sono arrivate dopo: le aggiungo una volta sola anche a chi aveva gia' l'app.
+  st.added ||= {};
+  if (!st.added.salse && Array.isArray(st.catalog)) {
+    st.added.salse = true;
+    const manca = n => !st.catalog.some(s => String(s.name).trim().toUpperCase() === n);
+    const aggiungi = (n, lista) => { if (manca(n)) st.catalog.push({ id: uid(), name: n, half: true, items: lista.map(x => ({ id: uid(), name: x })) }); };
+    aggiungi('SALSE DIP', SALSE_DIP);
+    aggiungi('SALSE BOTTIGLIA', SALSE_BOTT);
+  }
   return st;
 }
 
