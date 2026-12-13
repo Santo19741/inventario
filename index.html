@@ -56,6 +56,7 @@
   .sect-h .cnt{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
   .sect-h .cnt.done{color:var(--ok);font-weight:600}
   .sect.closed .items{display:none}
+  .sect-note{padding:8px 14px;font-size:13px;color:var(--warn);border-bottom:1px solid var(--hair);background:var(--soft)}
   .chev{transition:transform .15s;color:var(--muted)}
   .sect.closed .chev{transform:rotate(-90deg)}
   .items{overflow-x:auto}
@@ -134,8 +135,8 @@
     <h1>Inventario</h1>
     <nav>
       <button data-tab="count" class="on">Conteggio</button>
-      <button data-tab="hist">Storico</button>
       <button data-tab="items">Articoli</button>
+      <button data-tab="hist">Archivio</button>
     </nav>
     <button class="theme-btn" id="btnTheme" title="Giorno / notte" aria-label="Cambia tema giorno/notte">☾</button>
   </div>
@@ -189,10 +190,14 @@
     </div>
   </section>
 
-  <!-- STORICO -->
+  <!-- ARCHIVIO -->
   <section class="panel" id="p-hist">
     <div class="card">
-      <div class="row"><strong class="grow">Inventari salvati</strong></div>
+      <div class="row"><strong class="grow">Archivio inventari</strong></div>
+      <p class="muted small">Qui restano tutti gli inventari che hai chiuso e salvato. Apri uno per rivederlo: accanto a ogni numero trovi la differenza rispetto all'inventario precedente dello stesso tipo.</p>
+      <div class="row noprint">
+        <input type="search" id="qHist" class="grow" placeholder="Cerca per data: 2026, 12/2026, 13/12/2026…">
+      </div>
       <div id="histList" style="margin-top:8px"></div>
     </div>
   </section>
@@ -345,7 +350,7 @@ function freshState(){
   return {
     cols: [{ id: 'a', name: 'Cartoni' }, { id: 'b', name: 'Pezzi' }],
     catalog: Object.entries(DEFAULT_CATALOG).map(([name, items]) => ({ id: uid(), name, half: !HALF_OFF.test(name), items: items.map(n => ({ id: uid(), name: n })) })),
-    current: { date: today(), counts: {}, mode: 'full' },
+    current: { date: today(), counts: {}, notes: {}, mode: 'full' },
     history: [],
     closed: {}
   };
@@ -362,6 +367,7 @@ function migrate(st){
   // Chi aveva gia' l'app non ha il tipo inventario: parte da "totale".
   st.current ||= { date: today(), counts: {} };
   st.current.mode = st.current.mode === 'half' ? 'half' : 'full';
+  st.current.notes ||= {};
   (st.catalog || []).forEach(s => { if (typeof s.half !== 'boolean') s.half = !HALF_OFF.test(s.name); });
   return st;
 }
@@ -404,7 +410,12 @@ function renderCount(){
   document.getElementById('modeTag').textContent = MODE_NAME[S.current.mode];
   $sections.innerHTML = cat.map(s => `
     <div class="sect ${S.closed[s.id] ? 'closed' : ''}" data-sect="${s.id}">
-      <div class="sect-h"><span class="chev">▾</span><h2>${esc(s.name)}</h2><span class="cnt"></span></div>
+      <div class="sect-h">
+        <span class="chev">▾</span><h2>${esc(s.name)}</h2>
+        <span class="cnt"></span>
+        <button class="notebtn ${(S.current.notes[s.id] || '') ? 'has' : ''}" data-snote="${s.id}" title="Nota della categoria">✎</button>
+      </div>
+      ${(S.current.notes[s.id] || '') ? `<div class="sect-note">${esc(S.current.notes[s.id])}</div>` : ''}
       <div class="items" style="${gridStyle()}">
         <div class="colhead"><span>Articolo</span>${S.cols.map(col => `<span>${esc(col.name)}</span>`).join('')}<span></span></div>
         ${s.items.map(i => { const c = S.current.counts[i.id] || {}; return `
@@ -553,6 +564,16 @@ $calcbar.addEventListener('click', e => {
 });
 
 $sections.addEventListener('click', e => {
+  // La nota della categoria sta dentro l'intestazione: va letta prima della chiusura.
+  const sn = e.target.closest('[data-snote]');
+  if (sn) {
+    e.stopPropagation();
+    const s = S.catalog.find(x => x.id === sn.dataset.snote);
+    const n = prompt('Nota per la categoria ' + s.name + ':', S.current.notes[s.id] || '');
+    if (n === null) return;
+    if (n.trim()) S.current.notes[s.id] = n.trim(); else delete S.current.notes[s.id];
+    save(); renderCount(); return;
+  }
   const h = e.target.closest('.sect-h');
   if (h) { const sec = h.parentElement; sec.classList.toggle('closed'); S.closed[sec.dataset.sect] = sec.classList.contains('closed'); save(); return; }
   const ad = e.target.closest('[data-addit]');
@@ -583,9 +604,16 @@ document.getElementById('btnExpand').onclick = () => {
 };
 
 document.getElementById('btnReset').onclick = () => {
-  if (!confirm('Cancellare tutti i numeri del conteggio in corso?')) return;
-  S.current = { date: today(), counts: {}, mode: S.current.mode }; save(); renderCount(); toast('Conteggio azzerato');
+  if (!confirm('Cancellare tutti i numeri e le note del conteggio in corso?')) return;
+  S.current = { date: today(), counts: {}, notes: {}, mode: S.current.mode }; save(); renderCount(); toast('Conteggio azzerato');
 };
+
+// Le note di categoria si salvano per nome: restano leggibili anche se poi cambi il catalogo.
+function catNotes(){
+  const o = {};
+  activeCatalog().forEach(s => { const t = (S.current.notes[s.id] || '').trim(); if (t) o[s.name] = t; });
+  return o;
+}
 
 function snapshot(){
   return activeCatalog().flatMap(s => s.items.map(i => {
@@ -602,13 +630,13 @@ document.getElementById('btnClose').onclick = () => {
     ? `Mancano ${rows.length - done} articoli da contare. Salvare comunque l'inventario e iniziarne uno nuovo?`
     : `Salvare l'${MODE_NAME[S.current.mode].toLowerCase()} del ${fmtDate(S.current.date)} e iniziarne uno nuovo?`;
   if (!confirm(msg)) return;
-  S.history.unshift({ id: uid(), date: S.current.date, savedAt: new Date().toISOString(), mode: S.current.mode, cols: S.cols.map(c => ({ ...c })), rows });
-  S.current = { date: today(), counts: {}, mode: S.current.mode };
-  save(); renderCount(); toast('Inventario salvato nello Storico');
+  S.history.unshift({ id: uid(), date: S.current.date, savedAt: new Date().toISOString(), mode: S.current.mode, cols: S.cols.map(c => ({ ...c })), notes: catNotes(), rows });
+  S.current = { date: today(), counts: {}, notes: {}, mode: S.current.mode };
+  save(); renderCount(); toast("Inventario salvato nell'Archivio");
   askMode();
 };
 
-document.getElementById('btnCsv').onclick = () => downloadCsv({ date: S.current.date, mode: S.current.mode, cols: S.cols, rows: snapshot() });
+document.getElementById('btnCsv').onclick = () => downloadCsv({ date: S.current.date, mode: S.current.mode, cols: S.cols, notes: catNotes(), rows: snapshot() });
 document.getElementById('btnPrint').onclick = () => window.print();
 
 /* ---------------- EXPORT ---------------- */
@@ -621,22 +649,57 @@ function downloadCsv(inv){
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const num = v => String(v ?? '').replace('.', ',');
   const lines = [['Categoria','Articolo', ...inv.cols.map(c => c.name), 'Note'].map(q).join(';')];
-  inv.rows.forEach(r => lines.push([q(r.sect), q(r.name), ...inv.cols.map(c => num(r[c.id])), q(r.n)].join(';')));
+  let sect = '';
+  inv.rows.forEach(r => {
+    if (r.sect !== sect) {
+      sect = r.sect;
+      const nt = (inv.notes || {})[sect];
+      if (nt) lines.push([q(sect), q('(nota della categoria)'), ...inv.cols.map(() => q('')), q(nt)].join(';'));
+    }
+    lines.push([q(r.sect), q(r.name), ...inv.cols.map(c => num(r[c.id])), q(r.n)].join(';'));
+  });
   download(`inventario_${inv.date}${inv.mode === 'half' ? '_meta-mese' : ''}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
 
-/* ---------------- STORICO ---------------- */
+/* ---------------- ARCHIVIO ---------------- */
+const $qHist = document.getElementById('qHist');
+const normDate = s => String(s ?? '').toLowerCase().replace(/\s+/g, '');
+// Il confronto ha senso solo tra inventari dello stesso tipo.
+const prevOf = h => S.history.filter(x => (x.mode === 'half') === (h.mode === 'half'))[
+  S.history.filter(x => (x.mode === 'half') === (h.mode === 'half')).indexOf(h) + 1];
+
+function histCard(h){
+  const done = h.rows.filter(r => hasVal(r, h.cols)).length;
+  const note = Object.keys(h.notes || {}).length;
+  return `<div class="hist-item" data-id="${h.id}">
+    <div class="grow"><strong>${fmtDate(h.date)}</strong>
+      <div class="small muted">${done}/${h.rows.length} articoli contati${note ? ` · ${note} ${note === 1 ? 'nota' : 'note'} di categoria` : ''}</div></div>
+    <button class="btn" data-act="view">Apri</button>
+    <button class="btn" data-act="csv">CSV</button>
+    <button class="btn danger" data-act="del">Elimina</button>
+  </div>`;
+}
+
 function renderHistory(){
   const el = document.getElementById('histList');
-  if (!S.history.length) { el.innerHTML = '<p class="muted">Nessun inventario salvato. Quando finisci un conteggio premi “Chiudi e salva”.</p>'; return; }
-  el.innerHTML = S.history.map(h => {
-    const done = h.rows.filter(r => hasVal(r, h.cols)).length;
-    return `<div class="hist-item" data-id="${h.id}">
-      <div class="grow"><strong>${fmtDate(h.date)}</strong> <span class="tag">${h.mode === 'half' ? 'Metà mese' : 'Totale'}</span><div class="small muted">${done}/${h.rows.length} articoli contati</div></div>
-      <button class="btn" data-act="view">Apri</button>
-      <button class="btn" data-act="csv">CSV</button>
-      <button class="btn danger" data-act="del">Elimina</button>
-    </div>`; }).join('');
+  if (!S.history.length) { el.innerHTML = '<p class="muted">Nessun inventario salvato. Quando finisci un conteggio premi “Chiudi e salva” e lo ritrovi qui.</p>'; return; }
+  const q = normDate($qHist.value);
+  const match = h => !q || normDate(fmtDate(h.date)).includes(q) || normDate(h.date).includes(q);
+  const gruppi = [
+    ['Inventari mensili', S.history.filter(h => h.mode !== 'half')],
+    ['Inventari di metà mese', S.history.filter(h => h.mode === 'half')]
+  ];
+  el.innerHTML = gruppi.map(([titolo, lista]) => {
+    const vis = lista.filter(match);
+    return `<div style="margin-bottom:18px">
+      <div class="row" style="border-bottom:1px solid var(--line);padding-bottom:6px">
+        <strong class="grow">${titolo}</strong>
+        <span class="tag">${vis.length}${q && vis.length !== lista.length ? ' di ' + lista.length : ''}</span>
+      </div>
+      ${vis.length ? vis.map(histCard).join('')
+        : `<p class="muted small" style="padding-top:8px">${q ? 'Nessuno con questa data.' : 'Nessuno ancora.'}</p>`}
+    </div>`;
+  }).join('');
 }
 
 document.getElementById('histList').onclick = e => {
@@ -645,8 +708,9 @@ document.getElementById('histList').onclick = e => {
   const idx = S.history.findIndex(h => h.id === id), h = S.history[idx];
   if (b.dataset.act === 'csv') downloadCsv(h);
   if (b.dataset.act === 'del' && confirm(`Eliminare l'inventario del ${fmtDate(h.date)}?`)) { S.history.splice(idx, 1); save(); renderHistory(); }
-  if (b.dataset.act === 'view') showInventory(h, S.history[idx + 1]);
+  if (b.dataset.act === 'view') showInventory(h, prevOf(h));
 };
+$qHist.oninput = renderHistory;
 
 function showInventory(h, prev){
   const pv = {}; (prev?.rows || []).forEach(r => pv[r.id] = r);
@@ -656,7 +720,11 @@ function showInventory(h, prev){
   if (prev) html += `<p class="small muted">Tra parentesi la differenza rispetto all'inventario del ${fmtDate(prev.date)}.</p>`;
   html += `<table><thead><tr><th>Articolo</th>${h.cols.map(c => `<th class="n">${esc(c.name)}</th>`).join('')}<th>Note</th></tr></thead><tbody>`;
   h.rows.forEach(r => {
-    if (r.sect !== sect) { sect = r.sect; html += `<tr><th colspan="${h.cols.length + 2}" style="padding-top:14px;color:var(--ink)">${esc(sect)}</th></tr>`; }
+    if (r.sect !== sect) {
+      sect = r.sect;
+      const nt = (h.notes || {})[sect];
+      html += `<tr><th colspan="${h.cols.length + 2}" style="padding-top:14px;color:var(--ink)">${esc(sect)}${nt ? `<div class="small" style="color:var(--warn);font-weight:400">${esc(nt)}</div>` : ''}</th></tr>`;
+    }
     const p = pv[r.id];
     const cell = (k) => `${esc(fmtNum(r[k] ?? ''))}${p ? ` <small>(${diff(n(r[k]), n(p[k]))})</small>` : ''}`.replace(' <small>()</small>', '');
     html += `<tr><td>${esc(r.name)}</td>${h.cols.map(c => `<td class="n">${cell(c.id)}</td>`).join('')}<td class="small">${esc(r.n)}</td></tr>`;
