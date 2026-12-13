@@ -102,7 +102,8 @@
   .diff-pos{color:var(--ok)} .diff-neg{color:var(--danger)}
   .it input.q.bad{outline:2px solid var(--danger);outline-offset:-1px;border-color:transparent}
   .calcbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:6px;align-items:center;
-    padding:8px 12px;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px #00000022}
+    padding:8px 12px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));
+    background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px #00000022}
   .calcbar.hidden{display:none}
   body.calcon{padding-bottom:62px}
   .calcbar .calcres{flex:1;font-variant-numeric:tabular-nums;font-weight:650;overflow:hidden;white-space:nowrap}
@@ -178,6 +179,7 @@
     <div class="card row noprint" style="padding:10px 14px">
       <input type="search" id="q" class="grow" placeholder="Cerca articolo…">
       <label class="small row" style="gap:6px"><input type="checkbox" id="onlyMissing"> Solo da contare</label>
+      <label class="small row" style="gap:6px" title="Apre la tastiera completa del telefono, quella con i segni + − × ÷"><input type="checkbox" id="fullKb"> Tastiera con + −</label>
       <button class="btn" id="btnExpand">Apri/chiudi tutto</button>
       <button class="btn danger" id="btnReset">Azzera</button>
       <div class="small muted" style="flex-basis:100%">Nelle caselle puoi scrivere anche un'operazione: 21+5 diventa 26.</div>
@@ -443,6 +445,10 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 const $sections = document.getElementById('sections');
 const $q = document.getElementById('q');
 const $only = document.getElementById('onlyMissing');
+const $kb = document.getElementById('fullKb');
+try { $kb.checked = localStorage.getItem('inventario.kb') === '1'; } catch {}
+// Con la spunta il telefono apre la tastiera intera, dove i segni ci sono.
+const kbMode = () => $kb.checked ? 'text' : 'decimal';
 const $date = document.getElementById('invDate');
 
 function renderCount(){
@@ -462,7 +468,7 @@ function renderCount(){
         ${s.items.map(i => { const c = S.current.counts[i.id] || {}; return `
           <div class="it ${isCounted(c) ? 'counted' : ''}" data-id="${i.id}" data-name="${esc(i.name.toLowerCase())}">
             <span class="name">${esc(i.name)}${c.n ? `<span class="note-txt">${esc(c.n)}</span>` : ''}</span>
-            ${S.cols.map(col => `<input class="q" data-f="${esc(col.id)}" inputmode="decimal" value="${esc(fmtNum(c[col.id]))}" aria-label="${esc(col.name)} ${esc(i.name)}">`).join('')}
+            ${S.cols.map(col => `<input class="q" data-f="${esc(col.id)}" inputmode="${kbMode()}" value="${esc(fmtNum(c[col.id]))}" aria-label="${esc(col.name)} ${esc(i.name)}">`).join('')}
             <button class="notebtn ${c.n ? 'has' : ''}" title="Nota">✎</button>
           </div>`; }).join('')}
         ${s.items.length ? '' : '<div class="muted small" style="padding:8px 14px">Categoria vuota: aggiungi il primo articolo.</div>'}
@@ -530,10 +536,29 @@ function showCalc(inp){
     : r.ok
       ? (isExpr(raw) ? `${esc(raw)} = ${esc(fmtNum(r.value))}` : `<span class="muted">${esc(fmtNum(r.value))}</span>`)
       : '<span class="muted">Operazione da completare</span>';
+  placeCalc();
 }
+
+/* Sul telefono la tastiera copre il fondo della pagina: tengo la barra
+   appoggiata sopra la tastiera, altrimenti i tasti + - x / non si vedono. */
+const vv = window.visualViewport;
+function placeCalc(){
+  if (!vv || $calcbar.classList.contains('hidden')) return;
+  const sotto = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+  $calcbar.style.transform = sotto > 24 ? `translateY(-${sotto}px)` : '';
+  // E se la casella finisce sotto la tastiera, alzo la pagina quel tanto che basta.
+  const a = document.activeElement;
+  if (a && a.matches && a.matches('input.q')) {
+    const r = a.getBoundingClientRect();
+    const limite = vv.offsetTop + vv.height - $calcbar.offsetHeight - 8;
+    if (r.bottom > limite) scrollBy(0, r.bottom - limite + 8);
+  }
+}
+if (vv) { vv.addEventListener('resize', placeCalc); vv.addEventListener('scroll', placeCalc); }
 
 function hideCalc(){
   $calcbar.classList.add('hidden');
+  $calcbar.style.transform = '';
   document.body.classList.remove('calcon');
 }
 
@@ -637,6 +662,11 @@ $sections.addEventListener('click', e => {
 
 $q.oninput = applyFilter;
 $only.onchange = applyFilter;
+$kb.onchange = () => {
+  try { localStorage.setItem('inventario.kb', $kb.checked ? '1' : '0'); } catch {}
+  renderCount();
+  toast($kb.checked ? 'Ora si apre la tastiera completa' : 'Ora si apre il tastierino dei numeri');
+};
 $date.onchange = () => { S.current.date = $date.value; save(); };
 
 document.getElementById('btnExpand').onclick = () => {
