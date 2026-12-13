@@ -293,7 +293,8 @@ const FRESCO = ['Insalata iceberg','Insalata mix','Pomodoro','Bacon','Formaggio'
 const DEFAULT_CATALOG = {
   'CELLA NEGATIVA': ['Tender crispy','Hotwings','Cob','Filetti','Value','Nuggets','Veggie','Bacon flakes','Tortilla','Bun brioche','Bun sesame (core)','Bun mini','Bun value','Pita','Cheesebite','Pannocchie','Torta'],
   'SECCO EDIBILE': ['Farina','Olio','Mix OR','Mix spicy','Pure','Gravy','Cetriolini','Mellin','Nusquik'],
-  'BIB E BIBITE': ['Bib pepsi','Bib pepsi 0','Bib te pesca','Bib te limone','Bib arancia','Bib 7up','Pepsi lattina','Pepsi 0 lattina','Birra lattina','Miranda','Lipton pesca','7UP lattina','Redbull','Redbull Pink','Redbull 0','Redbull sugarfree','Te deteinato San Benedetto','Acqua naturale','Acqua frizzante'],
+  'BIB': ['Bib pepsi','Bib pepsi 0','Bib te pesca','Bib te limone','Bib arancia','Bib 7up'],
+  'BIBITE': ['Pepsi lattina','Pepsi 0 lattina','Birra lattina','Miranda','Lipton pesca','7UP lattina','Redbull','Redbull Pink','Redbull 0','Redbull sugarfree','Te deteinato San Benedetto','Acqua naturale','Acqua frizzante'],
   'SECCO NON EDIBILE': ['Incarti pata s','Incarti pata m','Incarti pata l','Incarti wrap','Incarti premium','Incarti value','Incarti classic','Tovagliette','Coltelli','Forchette','Cucchiai','Sacchetti add on','Sacchetti pannocchie','Bkt piccolo','Mini Sundae','Sundae','Deluxe','Snackbox','Boxmeal','JR Meal','Pot piccoli','Tappi pot piccoli','Cannucce','Giochi bambini','Bkt grandi','Bicchieri 0.3','Bicchieri 0.4','Bicchieri 0.5','Tappi','Portabicchieri','Buste manico','Adesivi deliveroo','Sharingbox','Inserti sharing box'],
   'PROMO': ['Black bun','Mayo green bott','BBQ Cola bottiglia','Mayo green dips','BBQ Cola dips','Bustine doom-dust','Boxmeal doom','Bktx1 doom','Coperchi bkt x1 doom','Giochi doom','Clamshell doom'],
   'SALSE DIP': SALSE_DIP,
@@ -390,6 +391,18 @@ function migrate(st){
       st.added.salse = true;
       aggiungiCat('SALSE DIP', SALSE_DIP);
       aggiungiCat('SALSE BOTTIGLIA', SALSE_BOTT);
+    }
+    // "BIB E BIBITE" si divide in due: i codici degli articoli non cambiano, quindi i conteggi restano.
+    if (!st.added.bib) {
+      st.added.bib = true;
+      const vecchia = trova('BIB E BIBITE');
+      if (vecchia && !trova('BIBITE')) {
+        const isBib = i => /^bib\b/i.test(String(i.name).trim());
+        const bibite = vecchia.items.filter(i => !isBib(i));
+        vecchia.items = vecchia.items.filter(isBib);
+        vecchia.name = 'BIB';
+        st.catalog.splice(st.catalog.indexOf(vecchia) + 1, 0, { id: uid(), name: 'BIBITE', half: vecchia.half !== false, items: bibite });
+      }
     }
     if (!st.added.fresco) {
       st.added.fresco = true;
