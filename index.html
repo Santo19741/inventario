@@ -85,6 +85,10 @@
   .edit-sect{margin-bottom:18px}
   .edit-row{display:flex;gap:6px;align-items:center;padding:4px 0}
   .edit-row input{flex:1}
+  .drag{flex:none;cursor:grab;touch-action:none;user-select:none;color:var(--muted);
+    font-size:18px;line-height:1;padding:8px 6px;border-radius:6px}
+  .drag:active{cursor:grabbing;background:var(--soft)}
+  .dragging{opacity:.65;background:var(--soft);border-radius:8px;box-shadow:0 2px 10px #0003}
   .icon{font:inherit;border:1px solid var(--line);background:var(--field);border-radius:6px;width:32px;height:32px;cursor:pointer;color:var(--muted)}
   .icon:hover{color:var(--ink)}
   dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;padding:0;max-width:760px;width:calc(100% - 32px)}
@@ -118,6 +122,9 @@
     .colhead,.it{padding-left:10px;padding-right:10px}
     .bar h1{display:none}
     .calcbar button{min-width:40px}
+    /* Su schermo stretto solo la riga della categoria va a capo: le altre si stringono. */
+    .edit-sect > .edit-row{flex-wrap:wrap}
+    .edit-row input{min-width:0}
   }
   @media print{
     header,.noprint,nav{display:none!important}
@@ -211,7 +218,7 @@
         <strong class="grow">Articoli e categorie</strong>
         <button class="btn primary" id="btnAddCat">+ Nuova categoria</button>
       </div>
-      <p class="muted small">Le modifiche si salvano da sole. Eliminare un articolo non lo toglie dagli inventari già salvati. La spunta <strong>Metà mese</strong> dice se la categoria entra nell'inventario di metà mese.</p>
+      <p class="muted small">Le modifiche si salvano da sole. Eliminare un articolo non lo toglie dagli inventari già salvati. La spunta <strong>Metà mese</strong> dice se la categoria entra nell'inventario di metà mese. Per cambiare l'ordine tieni premuto il <strong>⠿</strong> accanto al nome e trascina in alto o in basso, oppure usa le frecce ↑ ↓.</p>
       <div id="editList"></div>
     </div>
     <div class="card">
@@ -851,6 +858,7 @@ function renderEdit(){
   document.getElementById('editList').innerHTML = S.catalog.map((s, si) => `
     <div class="edit-sect" data-s="${si}">
       <div class="edit-row">
+        <span class="drag" data-drag title="Tieni premuto e trascina per spostare la categoria">⠿</span>
         <input type="text" value="${esc(s.name)}" data-k="sname" style="font-weight:650">
         <button class="icon" data-act="sup" title="Sposta su">↑</button>
         <button class="icon" data-act="sdown" title="Sposta giù">↓</button>
@@ -862,6 +870,7 @@ function renderEdit(){
       <div style="padding-left:18px">
         ${s.items.map((i, ii) => `
           <div class="edit-row" data-i="${ii}">
+            <span class="drag" data-drag title="Tieni premuto e trascina per spostare l'articolo">⠿</span>
             <input type="text" value="${esc(i.name)}" data-k="iname">
             <button class="icon" data-act="up" title="Sposta su">↑</button>
             <button class="icon" data-act="down" title="Sposta giù">↓</button>
@@ -897,6 +906,55 @@ $edit.addEventListener('click', e => {
   }
   save(); renderEdit();
 });
+/* Trascinamento: tieni premuto il ⠿ accanto al nome e sposti su o giu'.
+   Funziona con il dito e con il mouse; le frecce restano comunque li'. */
+let trascina = null;
+$edit.addEventListener('pointerdown', e => {
+  const h = e.target.closest('[data-drag]'); if (!h) return;
+  e.preventDefault();
+  const riga = h.closest('.edit-row[data-i]') || h.closest('.edit-sect');
+  const voce = riga.matches('.edit-row');
+  trascina = { riga, voce, cont: riga.parentElement, sel: voce ? '.edit-row[data-i]' : '.edit-sect' };
+  riga.classList.add('dragging');
+  try { h.setPointerCapture(e.pointerId); } catch {}
+});
+
+$edit.addEventListener('pointermove', e => {
+  if (!trascina) return;
+  e.preventDefault();
+  // Vicino ai bordi la pagina scorre da sola, per spostare anche lontano.
+  if (e.clientY < 80) scrollBy(0, -10);
+  else if (e.clientY > innerHeight - 80) scrollBy(0, 10);
+  const { riga, cont, sel } = trascina;
+  const altri = [...cont.querySelectorAll(':scope > ' + sel)].filter(x => x !== riga);
+  for (const x of altri) {
+    const r = x.getBoundingClientRect(), mezzo = r.top + r.height / 2;
+    const dopo = x.compareDocumentPosition(riga) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const prima = x.compareDocumentPosition(riga) & Node.DOCUMENT_POSITION_PRECEDING;
+    if (e.clientY < mezzo && dopo) { cont.insertBefore(riga, x); break; }
+    if (e.clientY > mezzo && prima) { cont.insertBefore(riga, x.nextSibling); break; }
+  }
+});
+
+function fineTrascina(){
+  if (!trascina) return;
+  const { riga, voce, cont, sel } = trascina;
+  riga.classList.remove('dragging');
+  trascina = null;
+  const ordine = [...cont.querySelectorAll(':scope > ' + sel)].map(x => +(voce ? x.dataset.i : x.dataset.s));
+  if (voce) {
+    const s = S.catalog[+riga.closest('.edit-sect').dataset.s];
+    const vecchi = s.items.slice();
+    s.items = ordine.map(k => vecchi[k]);
+  } else {
+    const vecchi = S.catalog.slice();
+    S.catalog = ordine.map(k => vecchi[k]);
+  }
+  save(); renderEdit(); toast('Ordine aggiornato');
+}
+$edit.addEventListener('pointerup', fineTrascina);
+$edit.addEventListener('pointercancel', fineTrascina);
+
 function addCategory(){
   const n = prompt('Nome della nuova categoria:'); if (!n || !n.trim()) return false;
   S.catalog.push({ id: uid(), name: n.trim().toUpperCase(), half: true, items: [] }); save(); toast('Categoria aggiunta'); return true;
