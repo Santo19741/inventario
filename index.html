@@ -17,6 +17,7 @@
     --bg:#f4f3ef; --card:#fff; --ink:#1d1d1b; --muted:#6b6a65; --line:#e2e0d9;
     --accent:#b4441c; --accent-ink:#fff; --ok:#2f7a3e; --warn:#9a6a00; --danger:#a32020;
     --head:#1d1d1b; --soft:#faf9f6; --hair:#f0eee8; --field:#fff;
+    --qw:86px;
     color-scheme:light;
   }
   :root[data-theme=dark]{
@@ -57,13 +58,17 @@
   .sect.closed .items{display:none}
   .chev{transition:transform .15s;color:var(--muted)}
   .sect.closed .chev{transform:rotate(-90deg)}
-  .colhead,.it{display:grid;grid-template-columns:1fr 92px 92px 34px;gap:8px;align-items:center;padding:6px 14px}
+  .items{overflow-x:auto}
+  .colhead,.it{display:grid;grid-template-columns:var(--grid,1fr 86px 86px 34px);gap:8px;align-items:center;padding:6px 14px}
   .colhead{font-size:12px;color:var(--muted);padding-top:8px;padding-bottom:2px}
   .colhead span:nth-child(2),.colhead span:nth-child(3){text-align:center}
   .it{border-top:1px solid var(--hair)}
   .it:first-of-type{border-top:0}
   .it.counted .name{color:var(--ok)}
   .it .name{overflow-wrap:anywhere}
+  /* Scorrendo di lato con molte colonne, il nome dell'articolo resta visibile. */
+  .colhead>span:first-child,.it>.name{position:sticky;left:0;z-index:1;background:var(--card);padding-right:6px}
+  .sect-h{position:sticky;left:0}
   .it .note-txt{display:block;font-size:12px;color:var(--warn)}
   .it input.q{width:100%;font:inherit;text-align:center;padding:7px 4px;border:1px solid var(--line);border-radius:7px;font-variant-numeric:tabular-nums;background:var(--field);color:var(--ink)}
   .it input.q:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
@@ -86,12 +91,31 @@
   .dlg-h{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
   .dlg-h h3{margin:0;font-size:16px}
   .dlg-b{padding:14px 16px;max-height:70vh;overflow:auto}
+  .start-opt{display:block;width:100%;text-align:left;margin:10px 0;padding:14px;border:1px solid var(--line);
+    border-radius:12px;background:var(--field);color:var(--ink);font:inherit;cursor:pointer}
+  .start-opt:hover{border-color:var(--accent)}
+  .start-opt strong{display:block;font-size:17px;margin-bottom:3px}
+  .tag{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted);white-space:nowrap}
   .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
   .toast.on{opacity:1}
   .diff-pos{color:var(--ok)} .diff-neg{color:var(--danger)}
+  .it input.q.bad{outline:2px solid var(--danger);outline-offset:-1px;border-color:transparent}
+  .calcbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:6px;align-items:center;
+    padding:8px 12px;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px #00000022}
+  .calcbar.hidden{display:none}
+  body.calcon{padding-bottom:62px}
+  .calcbar .calcres{flex:1;font-variant-numeric:tabular-nums;font-weight:650;overflow:hidden;white-space:nowrap}
+  .calcbar .calcres .muted{font-weight:400}
+  .calcbar button{font:inherit;font-size:17px;min-width:44px;height:40px;border:1px solid var(--line);
+    background:var(--field);color:var(--ink);border-radius:8px;cursor:pointer}
+  .calcbar button:active{background:var(--soft)}
+  .col-row{display:flex;gap:6px;align-items:center;padding:4px 0}
+  .col-row input{flex:1}
   @media (max-width:560px){
-    .colhead,.it{grid-template-columns:1fr 70px 70px 30px;padding-left:10px;padding-right:10px}
+    :root{--qw:66px}
+    .colhead,.it{padding-left:10px;padding-right:10px}
     .bar h1{display:none}
+    .calcbar button{min-width:40px}
   }
   @media print{
     header,.noprint,nav{display:none!important}
@@ -136,6 +160,10 @@
             <input type="date" id="invDate">
           </div>
           <div class="muted small" id="progTxt" style="margin-top:6px"></div>
+          <div class="row noprint" style="margin-top:8px;gap:8px">
+            <span class="tag" id="modeTag"></span>
+            <button class="btn small" id="btnMode">Cambia tipo</button>
+          </div>
         </div>
         <div class="row noprint">
           <button class="btn" id="btnCsv">Esporta Excel (CSV)</button>
@@ -151,6 +179,7 @@
       <label class="small row" style="gap:6px"><input type="checkbox" id="onlyMissing"> Solo da contare</label>
       <button class="btn" id="btnExpand">Apri/chiudi tutto</button>
       <button class="btn danger" id="btnReset">Azzera</button>
+      <div class="small muted" style="flex-basis:100%">Nelle caselle puoi scrivere anche un'operazione: 21+5 diventa 26.</div>
     </div>
 
     <div id="sections"></div>
@@ -175,13 +204,16 @@
         <strong class="grow">Articoli e categorie</strong>
         <button class="btn primary" id="btnAddCat">+ Nuova categoria</button>
       </div>
-      <p class="muted small">Le modifiche si salvano da sole. Eliminare un articolo non lo toglie dagli inventari già salvati.</p>
-      <div class="row" style="gap:8px;margin-bottom:12px">
-        <span class="small muted">Nomi colonne:</span>
-        <input type="text" id="col1" style="width:120px">
-        <input type="text" id="col2" style="width:120px">
-      </div>
+      <p class="muted small">Le modifiche si salvano da sole. Eliminare un articolo non lo toglie dagli inventari già salvati. La spunta <strong>Metà mese</strong> dice se la categoria entra nell'inventario di metà mese.</p>
       <div id="editList"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <strong class="grow">Colonne</strong>
+        <button class="btn primary" id="btnAddCol">+ Nuova colonna</button>
+      </div>
+      <p class="muted small">Sono le caselle da riempire per ogni articolo. Puoi rinominarle, spostarle o eliminarle.</p>
+      <div id="colList"></div>
     </div>
     <div class="card">
       <strong>Backup</strong>
@@ -199,7 +231,30 @@
   <div class="dlg-h"><h3 id="dlgTitle" class="grow"></h3><button class="btn" id="dlgClose">Chiudi</button></div>
   <div class="dlg-b" id="dlgBody"></div>
 </dialog>
+
+<dialog id="dlgStart">
+  <div class="dlg-h"><h3 class="grow">Che inventario vuoi fare?</h3></div>
+  <div class="dlg-b">
+    <div id="startResume"></div>
+    <button class="start-opt" data-smode="full">
+      <strong>Inventario totale</strong>
+      <span class="muted small">Tutte le categorie.</span>
+    </button>
+    <button class="start-opt" data-smode="half">
+      <strong>Inventario di metà mese</strong>
+      <span class="muted small" id="startHalfTxt"></span>
+    </button>
+  </div>
+</dialog>
 <div class="toast" id="toast"></div>
+<div class="calcbar hidden noprint" id="calcbar">
+  <span class="calcres" id="calcRes"></span>
+  <button type="button" data-op="+">+</button>
+  <button type="button" data-op="-">−</button>
+  <button type="button" data-op="*">×</button>
+  <button type="button" data-op="/">÷</button>
+  <button type="button" data-op="del" aria-label="Cancella">⌫</button>
+</div>
 
 <script>
 /* ---------------- GIORNO / NOTTE ---------------- */
@@ -234,30 +289,99 @@ const DEFAULT_CATALOG = {
   'PROMO': ['Black bun','Mayo green bott','BBQ Cola bottiglia','Mayo green dips','BBQ Cola dips','Bustine doom-dust','Boxmeal doom','Bktx1 doom','Coperchi bkt x1 doom','Giochi doom','Clamshell doom']
 };
 
+/* A meta' mese si conta solo il food: le categorie non edibili restano fuori. */
+const HALF_OFF = /NON\s*EDIBIL/i;
+const MODE_NAME = { full: 'Inventario totale', half: 'Inventario di metà mese' };
+
 const uid = () => Math.random().toString(36).slice(2, 10);
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate = iso => { if (!iso) return ''; const [y,m,d] = iso.split('-'); return `${d}/${m}/${y}`; };
 
+const fmtNum = v => String(v ?? '').replace('.', ',');
+
+/* Calcolatrice: 21+5 -> 26. Niente eval, solo + - * / e parentesi. */
+function calc(expr){
+  const s = String(expr ?? '').replace(/,/g, '.').replace(/\s+/g, '');
+  if (!s) return { ok: true, value: '' };
+  if (!/^[\d.+\-*/()]+$/.test(s)) return { ok: false };
+  let i = 0;
+  const at = () => s[i];
+  function sum(){
+    let v = prod(); if (v === null) return null;
+    while (at() === '+' || at() === '-') {
+      const op = s[i++], r = prod(); if (r === null) return null;
+      v = op === '+' ? v + r : v - r;
+    }
+    return v;
+  }
+  function prod(){
+    let v = unary(); if (v === null) return null;
+    while (at() === '*' || at() === '/') {
+      const op = s[i++], r = unary(); if (r === null) return null;
+      if (op === '/' && r === 0) return null;
+      v = op === '*' ? v * r : v / r;
+    }
+    return v;
+  }
+  function unary(){
+    if (at() === '+') { i++; return unary(); }
+    if (at() === '-') { i++; const v = unary(); return v === null ? null : -v; }
+    if (at() === '(') { i++; const v = sum(); if (v === null || at() !== ')') return null; i++; return v; }
+    const start = i;
+    while (i < s.length && /[\d.]/.test(s[i])) i++;
+    if (i === start) return null;
+    const n = parseFloat(s.slice(start, i));
+    return isFinite(n) ? n : null;
+  }
+  const v = sum();
+  if (v === null || i !== s.length || !isFinite(v)) return { ok: false };
+  return { ok: true, value: Math.round(v * 1000) / 1000 };
+}
+// Il valore salvato puo' essere un'espressione: qui diventa sempre un numero leggibile.
+const valOf = v => { const r = calc(v); return r.ok ? r.value : (v ?? ''); };
+
 function freshState(){
   return {
-    cols: ['Cartoni', 'Pezzi'],
-    catalog: Object.entries(DEFAULT_CATALOG).map(([name, items]) => ({ id: uid(), name, items: items.map(n => ({ id: uid(), name: n })) })),
-    current: { date: today(), counts: {} },
+    cols: [{ id: 'a', name: 'Cartoni' }, { id: 'b', name: 'Pezzi' }],
+    catalog: Object.entries(DEFAULT_CATALOG).map(([name, items]) => ({ id: uid(), name, half: !HALF_OFF.test(name), items: items.map(n => ({ id: uid(), name: n })) })),
+    current: { date: today(), counts: {}, mode: 'full' },
     history: [],
     closed: {}
   };
 }
 
+// I dati vecchi avevano due sole colonne, salvate come testo: le trasformo senza perdere i conteggi.
+function migrate(st){
+  const fixCols = cs => (Array.isArray(cs) && cs.length)
+    ? cs.map((c, k) => typeof c === 'string' ? { id: ['a','b'][k] || ('c' + k), name: c } : c)
+    : [{ id: 'a', name: 'Cartoni' }, { id: 'b', name: 'Pezzi' }];
+  st.cols = fixCols(st.cols);
+  st.closed ||= {}; st.history ||= [];
+  st.history.forEach(h => h.cols = fixCols(h.cols));
+  // Chi aveva gia' l'app non ha il tipo inventario: parte da "totale".
+  st.current ||= { date: today(), counts: {} };
+  st.current.mode = st.current.mode === 'half' ? 'half' : 'full';
+  (st.catalog || []).forEach(s => { if (typeof s.half !== 'boolean') s.half = !HALF_OFF.test(s.name); });
+  return st;
+}
+
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || freshState(); } catch { S = freshState(); }
-S.cols ||= ['Cartoni','Pezzi']; S.closed ||= {}; S.history ||= [];
+S = migrate(S);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (!save.warned) { save.warned = true; alert('Attenzione: il browser non permette di salvare i dati. Apri il file con Chrome o Edge.'); } } };
 
 function toast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1800); }
 
-const isCounted = c => c && ((c.a ?? '') !== '' || (c.b ?? '') !== '');
-const allItems = () => S.catalog.flatMap(s => s.items.map(i => ({ ...i, sect: s.name })));
+const hasVal = (c, cols) => !!c && cols.some(col => (c[col.id] ?? '') !== '');
+const isCounted = c => hasVal(c, S.cols);
+const gridStyle = () => `--grid:minmax(100px,1fr) ${S.cols.map(() => 'var(--qw)').join(' ')} 34px`;
+/* Le categorie in gioco dipendono dal tipo di inventario scelto all'apertura. */
+const isHalf = () => S.current.mode === 'half';
+const inMode = s => !isHalf() || s.half !== false;
+const activeCatalog = () => S.catalog.filter(inMode);
+const halfNames = () => S.catalog.filter(s => s.half === false).map(s => s.name);
+const allItems = () => activeCatalog().flatMap(s => s.items.map(i => ({ ...i, sect: s.name })));
 
 /* ---------------- TABS ---------------- */
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
@@ -276,22 +400,26 @@ const $date = document.getElementById('invDate');
 
 function renderCount(){
   $date.value = S.current.date || today();
-  $sections.innerHTML = S.catalog.map(s => `
+  const cat = activeCatalog();
+  document.getElementById('modeTag').textContent = MODE_NAME[S.current.mode];
+  $sections.innerHTML = cat.map(s => `
     <div class="sect ${S.closed[s.id] ? 'closed' : ''}" data-sect="${s.id}">
       <div class="sect-h"><span class="chev">▾</span><h2>${esc(s.name)}</h2><span class="cnt"></span></div>
-      <div class="items">
-        <div class="colhead"><span>Articolo</span><span>${esc(S.cols[0])}</span><span>${esc(S.cols[1])}</span><span></span></div>
+      <div class="items" style="${gridStyle()}">
+        <div class="colhead"><span>Articolo</span>${S.cols.map(col => `<span>${esc(col.name)}</span>`).join('')}<span></span></div>
         ${s.items.map(i => { const c = S.current.counts[i.id] || {}; return `
           <div class="it ${isCounted(c) ? 'counted' : ''}" data-id="${i.id}" data-name="${esc(i.name.toLowerCase())}">
             <span class="name">${esc(i.name)}${c.n ? `<span class="note-txt">${esc(c.n)}</span>` : ''}</span>
-            <input class="q" data-f="a" inputmode="decimal" value="${esc(String(c.a ?? '').replace('.', ','))}" aria-label="${esc(S.cols[0])} ${esc(i.name)}">
-            <input class="q" data-f="b" inputmode="decimal" value="${esc(String(c.b ?? '').replace('.', ','))}" aria-label="${esc(S.cols[1])} ${esc(i.name)}">
+            ${S.cols.map(col => `<input class="q" data-f="${esc(col.id)}" inputmode="decimal" value="${esc(fmtNum(c[col.id]))}" aria-label="${esc(col.name)} ${esc(i.name)}">`).join('')}
             <button class="notebtn ${c.n ? 'has' : ''}" title="Nota">✎</button>
           </div>`; }).join('')}
         ${s.items.length ? '' : '<div class="muted small" style="padding:8px 14px">Categoria vuota: aggiungi il primo articolo.</div>'}
         <div class="noprint" style="padding:8px 14px 12px"><button class="btn small" data-addit="${s.id}">+ Articolo</button></div>
       </div>
-    </div>`).join('');
+    </div>`).join('')
+    + (isHalf() && halfNames().length
+      ? `<p class="muted small noprint">A metà mese resta fuori: ${esc(halfNames().join(', '))}. Lo cambi in Articoli.</p>`
+      : '');
   applyFilter(); updateProgress();
 }
 
@@ -300,7 +428,7 @@ function updateProgress(){
   const done = items.filter(i => isCounted(S.current.counts[i.id])).length;
   document.getElementById('progTxt').textContent = `${done} di ${items.length} articoli contati`;
   document.getElementById('progBar').style.width = (items.length ? done / items.length * 100 : 0) + '%';
-  S.catalog.forEach(s => {
+  activeCatalog().forEach(s => {
     const el = $sections.querySelector(`[data-sect="${s.id}"] .cnt`); if (!el) return;
     const d = s.items.filter(i => isCounted(S.current.counts[i.id])).length;
     el.textContent = `${d}/${s.items.length}`; el.classList.toggle('done', d === s.items.length && d > 0);
@@ -320,27 +448,109 @@ function applyFilter(){
   });
 }
 
-$sections.addEventListener('input', e => {
-  const inp = e.target.closest('input.q'); if (!inp) return;
-  const clean = inp.value.replace(/[^\d.,]/g, '');
-  if (clean !== inp.value) inp.value = clean;
-  const row = inp.closest('.it'), id = row.dataset.id;
+/* ---------------- CASELLE E CALCOLATRICE ---------------- */
+const $calcbar = document.getElementById('calcbar');
+const $calcRes = document.getElementById('calcRes');
+const OKCHARS = /[^\d.,+\-*/() ]/g;
+
+function sanitize(inp){
+  const before = inp.value;
+  const clean = before.replace(OKCHARS, '');
+  if (clean !== before) {
+    const pos = inp.selectionStart ?? before.length;
+    const head = before.slice(0, pos);
+    const p = head.replace(OKCHARS, '').length;
+    inp.value = clean;
+    try { inp.setSelectionRange(p, p); } catch {}
+  }
+  return inp.value;
+}
+
+const isExpr = s => /[+\-*/()]/.test(String(s).slice(1)) || /^[*/]/.test(String(s));
+
+function showCalc(inp){
+  const raw = inp.value.trim(), r = calc(raw);
+  inp.classList.toggle('bad', !r.ok && raw !== '');
+  $calcbar.classList.remove('hidden');
+  document.body.classList.add('calcon');
+  $calcRes.innerHTML = !raw
+    ? '<span class="muted">Puoi scrivere anche 21+5</span>'
+    : r.ok
+      ? (isExpr(raw) ? `${esc(raw)} = ${esc(fmtNum(r.value))}` : `<span class="muted">${esc(fmtNum(r.value))}</span>`)
+      : '<span class="muted">Operazione da completare</span>';
+}
+
+function hideCalc(){
+  $calcbar.classList.add('hidden');
+  document.body.classList.remove('calcon');
+}
+
+function store(inp, text){
+  const row = inp.closest('.it'); if (!row) return;
+  const id = row.dataset.id, f = inp.dataset.f;
+  const r = calc(text);
   const c = S.current.counts[id] ||= {};
-  c[inp.dataset.f] = clean.replace(',', '.');
+  const v = r.ok ? (r.value === '' ? '' : String(r.value)) : text.replace(/,/g, '.');
+  if (v === '') delete c[f]; else c[f] = v;
   if (!isCounted(c) && !c.n) delete S.current.counts[id];
   row.classList.toggle('counted', isCounted(c));
   save(); updateProgress();
+}
+
+// Alla fine la casella mostra il risultato: 21+5 diventa 26.
+function commit(inp){
+  const raw = inp.value.trim(), r = calc(raw);
+  if (r.ok) { inp.value = fmtNum(r.value); inp.classList.remove('bad'); }
+  store(inp, inp.value);
+}
+
+$sections.addEventListener('input', e => {
+  const inp = e.target.closest('input.q'); if (!inp) return;
+  sanitize(inp); store(inp, inp.value); showCalc(inp);
 });
 
 $sections.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || !e.target.matches('input.q')) return;
   e.preventDefault();
+  commit(e.target);
   const inputs = [...$sections.querySelectorAll('.sect:not(.closed) .it:not(.hidden) input.q')];
   const next = inputs[inputs.indexOf(e.target) + 1];
   if (next) { next.focus(); next.select(); }
 });
 
-$sections.addEventListener('focusin', e => { if (e.target.matches('input.q')) e.target.select(); });
+$sections.addEventListener('focusin', e => {
+  if (!e.target.matches('input.q')) return;
+  e.target.select(); showCalc(e.target);
+});
+
+let hideT;
+function leave(e){
+  const inp = e.target.closest?.('input.q'); if (!inp) return;
+  commit(inp);
+  clearTimeout(hideT);
+  hideT = setTimeout(() => { if (!document.activeElement?.matches?.('input.q')) hideCalc(); }, 150);
+}
+$sections.addEventListener('focusout', leave);
+// Rete di sicurezza: su alcuni telefoni, chiudendo la tastiera, arriva solo "blur".
+$sections.addEventListener('blur', leave, true);
+
+// I tasti della barra non devono rubare il cursore alla casella.
+$calcbar.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
+$calcbar.addEventListener('click', e => {
+  const b = e.target.closest('button[data-op]'); if (!b) return;
+  const inp = document.activeElement;
+  if (!inp || !inp.matches || !inp.matches('input.q')) return;
+  const a = inp.selectionStart ?? inp.value.length, z = inp.selectionEnd ?? a;
+  if (b.dataset.op === 'del') {
+    const from = (a === z && a > 0) ? a - 1 : a;
+    inp.value = inp.value.slice(0, from) + inp.value.slice(z);
+    try { inp.setSelectionRange(from, from); } catch {}
+  } else {
+    inp.value = inp.value.slice(0, a) + b.dataset.op + inp.value.slice(z);
+    try { inp.setSelectionRange(a + 1, a + 1); } catch {}
+  }
+  store(inp, inp.value); showCalc(inp);
+});
 
 $sections.addEventListener('click', e => {
   const h = e.target.closest('.sect-h');
@@ -374,13 +584,15 @@ document.getElementById('btnExpand').onclick = () => {
 
 document.getElementById('btnReset').onclick = () => {
   if (!confirm('Cancellare tutti i numeri del conteggio in corso?')) return;
-  S.current = { date: today(), counts: {} }; save(); renderCount(); toast('Conteggio azzerato');
+  S.current = { date: today(), counts: {}, mode: S.current.mode }; save(); renderCount(); toast('Conteggio azzerato');
 };
 
 function snapshot(){
-  return S.catalog.flatMap(s => s.items.map(i => {
+  return activeCatalog().flatMap(s => s.items.map(i => {
     const c = S.current.counts[i.id] || {};
-    return { sect: s.name, id: i.id, name: i.name, a: c.a ?? '', b: c.b ?? '', n: c.n ?? '' };
+    const row = { sect: s.name, id: i.id, name: i.name, n: c.n ?? '' };
+    S.cols.forEach(col => { const v = valOf(c[col.id] ?? ''); row[col.id] = v === '' ? '' : String(v); });
+    return row;
   }));
 }
 
@@ -388,14 +600,15 @@ document.getElementById('btnClose').onclick = () => {
   const rows = snapshot(), done = rows.filter(isCounted).length;
   const msg = done < rows.length
     ? `Mancano ${rows.length - done} articoli da contare. Salvare comunque l'inventario e iniziarne uno nuovo?`
-    : `Salvare l'inventario del ${fmtDate(S.current.date)} e iniziarne uno nuovo?`;
+    : `Salvare l'${MODE_NAME[S.current.mode].toLowerCase()} del ${fmtDate(S.current.date)} e iniziarne uno nuovo?`;
   if (!confirm(msg)) return;
-  S.history.unshift({ id: uid(), date: S.current.date, savedAt: new Date().toISOString(), cols: [...S.cols], rows });
-  S.current = { date: today(), counts: {} };
+  S.history.unshift({ id: uid(), date: S.current.date, savedAt: new Date().toISOString(), mode: S.current.mode, cols: S.cols.map(c => ({ ...c })), rows });
+  S.current = { date: today(), counts: {}, mode: S.current.mode };
   save(); renderCount(); toast('Inventario salvato nello Storico');
+  askMode();
 };
 
-document.getElementById('btnCsv').onclick = () => downloadCsv({ date: S.current.date, cols: S.cols, rows: snapshot() });
+document.getElementById('btnCsv').onclick = () => downloadCsv({ date: S.current.date, mode: S.current.mode, cols: S.cols, rows: snapshot() });
 document.getElementById('btnPrint').onclick = () => window.print();
 
 /* ---------------- EXPORT ---------------- */
@@ -407,9 +620,9 @@ function download(name, text, type){
 function downloadCsv(inv){
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const num = v => String(v ?? '').replace('.', ',');
-  const lines = [['Categoria','Articolo',inv.cols[0],inv.cols[1],'Note'].map(q).join(';')];
-  inv.rows.forEach(r => lines.push([q(r.sect), q(r.name), num(r.a), num(r.b), q(r.n)].join(';')));
-  download(`inventario_${inv.date}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+  const lines = [['Categoria','Articolo', ...inv.cols.map(c => c.name), 'Note'].map(q).join(';')];
+  inv.rows.forEach(r => lines.push([q(r.sect), q(r.name), ...inv.cols.map(c => num(r[c.id])), q(r.n)].join(';')));
+  download(`inventario_${inv.date}${inv.mode === 'half' ? '_meta-mese' : ''}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
 }
 
 /* ---------------- STORICO ---------------- */
@@ -417,9 +630,9 @@ function renderHistory(){
   const el = document.getElementById('histList');
   if (!S.history.length) { el.innerHTML = '<p class="muted">Nessun inventario salvato. Quando finisci un conteggio premi “Chiudi e salva”.</p>'; return; }
   el.innerHTML = S.history.map(h => {
-    const done = h.rows.filter(isCounted).length;
+    const done = h.rows.filter(r => hasVal(r, h.cols)).length;
     return `<div class="hist-item" data-id="${h.id}">
-      <div class="grow"><strong>${fmtDate(h.date)}</strong><div class="small muted">${done}/${h.rows.length} articoli contati</div></div>
+      <div class="grow"><strong>${fmtDate(h.date)}</strong> <span class="tag">${h.mode === 'half' ? 'Metà mese' : 'Totale'}</span><div class="small muted">${done}/${h.rows.length} articoli contati</div></div>
       <button class="btn" data-act="view">Apri</button>
       <button class="btn" data-act="csv">CSV</button>
       <button class="btn danger" data-act="del">Elimina</button>
@@ -441,30 +654,70 @@ function showInventory(h, prev){
   const diff = (a, b) => { if (a == null || b == null) return ''; const d = +(a - b).toFixed(2); return d === 0 ? '<span class="muted">=</span>' : `<span class="${d > 0 ? 'diff-pos' : 'diff-neg'}">${d > 0 ? '+' : ''}${String(d).replace('.', ',')}</span>`; };
   let sect = '', html = '';
   if (prev) html += `<p class="small muted">Tra parentesi la differenza rispetto all'inventario del ${fmtDate(prev.date)}.</p>`;
-  html += `<table><thead><tr><th>Articolo</th><th class="n">${esc(h.cols[0])}</th><th class="n">${esc(h.cols[1])}</th><th>Note</th></tr></thead><tbody>`;
+  html += `<table><thead><tr><th>Articolo</th>${h.cols.map(c => `<th class="n">${esc(c.name)}</th>`).join('')}<th>Note</th></tr></thead><tbody>`;
   h.rows.forEach(r => {
-    if (r.sect !== sect) { sect = r.sect; html += `<tr><th colspan="4" style="padding-top:14px;color:var(--ink)">${esc(sect)}</th></tr>`; }
+    if (r.sect !== sect) { sect = r.sect; html += `<tr><th colspan="${h.cols.length + 2}" style="padding-top:14px;color:var(--ink)">${esc(sect)}</th></tr>`; }
     const p = pv[r.id];
-    const cell = (k) => `${esc(String(r[k]).replace('.', ','))}${p ? ` <small>(${diff(n(r[k]), n(p[k]))})</small>` : ''}`.replace(' <small>()</small>', '');
-    html += `<tr><td>${esc(r.name)}</td><td class="n">${cell('a')}</td><td class="n">${cell('b')}</td><td class="small">${esc(r.n)}</td></tr>`;
+    const cell = (k) => `${esc(fmtNum(r[k] ?? ''))}${p ? ` <small>(${diff(n(r[k]), n(p[k]))})</small>` : ''}`.replace(' <small>()</small>', '');
+    html += `<tr><td>${esc(r.name)}</td>${h.cols.map(c => `<td class="n">${cell(c.id)}</td>`).join('')}<td class="small">${esc(r.n)}</td></tr>`;
   });
   html += '</tbody></table>';
-  document.getElementById('dlgTitle').textContent = 'Inventario del ' + fmtDate(h.date);
+  document.getElementById('dlgTitle').textContent = (h.mode === 'half' ? 'Inventario di metà mese del ' : 'Inventario del ') + fmtDate(h.date);
   document.getElementById('dlgBody').innerHTML = html;
   document.getElementById('dlg').showModal();
 }
 document.getElementById('dlgClose').onclick = () => document.getElementById('dlg').close();
 
 /* ---------------- ARTICOLI ---------------- */
+function renderCols(){
+  document.getElementById('colList').innerHTML = S.cols.map((c, k) => `
+    <div class="col-row" data-c="${k}">
+      <input type="text" value="${esc(c.name)}" aria-label="Nome colonna">
+      <button class="icon" data-cact="up" title="Sposta a sinistra">↑</button>
+      <button class="icon" data-cact="down" title="Sposta a destra">↓</button>
+      <button class="icon" data-cact="del" title="Elimina colonna" ${S.cols.length < 2 ? 'disabled' : ''}>✕</button>
+    </div>`).join('');
+}
+
+const $cols = document.getElementById('colList');
+$cols.addEventListener('change', e => {
+  const k = +e.target.closest('[data-c]').dataset.c;
+  const v = e.target.value.trim();
+  if (!v) { renderCols(); return; }
+  S.cols[k].name = v; save(); renderCols();
+});
+$cols.addEventListener('click', e => {
+  const b = e.target.closest('button[data-cact]'); if (!b) return;
+  const k = +b.closest('[data-c]').dataset.c, c = S.cols[k];
+  const swap = j => { if (j < 0 || j >= S.cols.length) return; [S.cols[k], S.cols[j]] = [S.cols[j], S.cols[k]]; };
+  if (b.dataset.cact === 'up') swap(k - 1);
+  if (b.dataset.cact === 'down') swap(k + 1);
+  if (b.dataset.cact === 'del') {
+    if (S.cols.length < 2) return;
+    if (!confirm(`Eliminare la colonna "${c.name}" e i suoi numeri nel conteggio in corso?`)) return;
+    Object.values(S.current.counts).forEach(v => delete v[c.id]);
+    Object.entries(S.current.counts).forEach(([id, v]) => { if (!isCounted(v) && !v.n) delete S.current.counts[id]; });
+    S.cols.splice(k, 1);
+  }
+  save(); renderCols();
+});
+document.getElementById('btnAddCol').onclick = () => {
+  const n = prompt('Nome della nuova colonna:'); if (!n || !n.trim()) return;
+  S.cols.push({ id: 'c' + uid(), name: n.trim() });
+  save(); renderCols(); toast('Colonna aggiunta');
+};
+
 function renderEdit(){
-  document.getElementById('col1').value = S.cols[0];
-  document.getElementById('col2').value = S.cols[1];
+  renderCols();
   document.getElementById('editList').innerHTML = S.catalog.map((s, si) => `
     <div class="edit-sect" data-s="${si}">
       <div class="edit-row">
         <input type="text" value="${esc(s.name)}" data-k="sname" style="font-weight:650">
         <button class="icon" data-act="sup" title="Sposta su">↑</button>
         <button class="icon" data-act="sdown" title="Sposta giù">↓</button>
+        <label class="small row" style="gap:5px;white-space:nowrap" title="Includi questa categoria nell'inventario di metà mese">
+          <input type="checkbox" data-k="shalf" ${s.half !== false ? 'checked' : ''}> Metà mese
+        </label>
         <button class="btn danger" data-act="sdel">Elimina categoria</button>
       </div>
       <div style="padding-left:18px">
@@ -483,6 +736,7 @@ function renderEdit(){
 const $edit = document.getElementById('editList');
 $edit.addEventListener('change', e => {
   const si = +e.target.closest('[data-s]').dataset.s, s = S.catalog[si];
+  if (e.target.dataset.k === 'shalf') { s.half = e.target.checked; save(); return; }
   const v = e.target.value.trim(); if (!v) { renderEdit(); return; }
   if (e.target.dataset.k === 'sname') s.name = v;
   if (e.target.dataset.k === 'iname') s.items[+e.target.closest('[data-i]').dataset.i].name = v;
@@ -506,12 +760,11 @@ $edit.addEventListener('click', e => {
 });
 function addCategory(){
   const n = prompt('Nome della nuova categoria:'); if (!n || !n.trim()) return false;
-  S.catalog.push({ id: uid(), name: n.trim().toUpperCase(), items: [] }); save(); toast('Categoria aggiunta'); return true;
+  S.catalog.push({ id: uid(), name: n.trim().toUpperCase(), half: true, items: [] }); save(); toast('Categoria aggiunta'); return true;
 }
 document.getElementById('btnAddCat').onclick = () => { if (addCategory()) renderEdit(); };
 document.getElementById('btnAddCat2').onclick = () => { if (addCategory()) renderCount(); };
 document.getElementById('btnManage').onclick = () => document.querySelector('nav [data-tab=items]').click();
-['col1','col2'].forEach((id, k) => document.getElementById(id).onchange = e => { S.cols[k] = e.target.value.trim() || S.cols[k]; save(); });
 
 document.getElementById('btnBackup').onclick = () => download(`inventario_backup_${today()}.json`, JSON.stringify(S, null, 1), 'application/json');
 document.getElementById('btnRestore').onclick = () => document.getElementById('fileRestore').click();
@@ -521,7 +774,7 @@ document.getElementById('fileRestore').onchange = async e => {
     const data = JSON.parse(await f.text());
     if (!Array.isArray(data.catalog) || !data.current) throw 0;
     if (!confirm('Sostituire tutti i dati attuali con quelli del backup?')) return;
-    S = data; S.cols ||= ['Cartoni','Pezzi']; S.closed ||= {}; S.history ||= [];
+    S = migrate(data);
     save(); renderEdit(); toast('Backup ripristinato');
   } catch { alert('File di backup non valido.'); }
   e.target.value = '';
@@ -564,7 +817,33 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) naviga
   };
 })();
 
+/* ---------------- TIPO DI INVENTARIO ---------------- */
+const $start = document.getElementById('dlgStart');
+
+function askMode(){
+  const inCorso = Object.keys(S.current.counts).length;
+  const fuori = halfNames();
+  document.getElementById('startHalfTxt').textContent = fuori.length
+    ? 'Solo il food: resta fuori ' + fuori.join(', ') + '.'
+    : 'Solo le categorie con la spunta “Metà mese”.';
+  document.getElementById('startResume').innerHTML = inCorso
+    ? `<p class="small muted">Hai un conteggio in corso: ${inCorso} ${inCorso === 1 ? 'articolo già contato' : 'articoli già contati'} (${esc(MODE_NAME[S.current.mode].toLowerCase())}). I numeri restano salvati comunque.</p>
+       <button class="start-opt" data-smode="keep"><strong>Continua il conteggio in corso</strong><span class="muted small">${esc(MODE_NAME[S.current.mode])}</span></button>`
+    : '';
+  if (!$start.open) $start.showModal();
+}
+
+$start.addEventListener('click', e => {
+  const b = e.target.closest('button[data-smode]'); if (!b) return;
+  if (b.dataset.smode !== 'keep') { S.current.mode = b.dataset.smode; save(); }
+  $start.close();
+  document.querySelector('nav [data-tab=count]').click();
+});
+
+document.getElementById('btnMode').onclick = askMode;
+
 renderCount();
+askMode();
 </script>
 </body>
 </html>
