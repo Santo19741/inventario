@@ -287,7 +287,8 @@
 const KEY = 'inventario.v1';
 
 const SALSE_DIP = ['Ketchup','Maionese','Original','BBQ','Too hot for you','Spicy creamy','Curry','Garlic','Mostarda'];
-const SALSE_BOTT = ['Ketchup','Cheese','Sandwich','Original'];
+const SALSE_BOTT = ['Ketchup','Cheese','Sandwich','Original','Supercharger','BBQ'];
+const FRESCO = ['Insalata iceberg','Insalata mix','Pomodoro','Bacon','Formaggio'];
 
 const DEFAULT_CATALOG = {
   'CELLA NEGATIVA': ['Tender crispy','Hotwings','Cob','Filetti','Value','Nuggets','Veggie','Bacon flakes','Tortilla','Bun brioche','Bun sesame (core)','Bun mini','Bun value','Pita','Cheesebite','Pannocchie','Torta'],
@@ -296,7 +297,8 @@ const DEFAULT_CATALOG = {
   'SECCO NON EDIBILE': ['Incarti pata s','Incarti pata m','Incarti pata l','Incarti wrap','Incarti premium','Incarti value','Incarti classic','Tovagliette','Coltelli','Forchette','Cucchiai','Sacchetti add on','Sacchetti pannocchie','Bkt piccolo','Mini Sundae','Sundae','Deluxe','Snackbox','Boxmeal','JR Meal','Pot piccoli','Tappi pot piccoli','Cannucce','Giochi bambini','Bkt grandi','Bicchieri 0.3','Bicchieri 0.4','Bicchieri 0.5','Tappi','Portabicchieri','Buste manico','Adesivi deliveroo','Sharingbox','Inserti sharing box'],
   'PROMO': ['Black bun','Mayo green bott','BBQ Cola bottiglia','Mayo green dips','BBQ Cola dips','Bustine doom-dust','Boxmeal doom','Bktx1 doom','Coperchi bkt x1 doom','Giochi doom','Clamshell doom'],
   'SALSE DIP': SALSE_DIP,
-  'SALSE BOTTIGLIA': SALSE_BOTT
+  'SALSE BOTTIGLIA': SALSE_BOTT,
+  'FRESCO': FRESCO
 };
 
 /* A meta' mese si conta solo il food: le categorie non edibili restano fuori. */
@@ -374,14 +376,26 @@ function migrate(st){
   st.current.mode = st.current.mode === 'half' ? 'half' : 'full';
   st.current.notes ||= {};
   (st.catalog || []).forEach(s => { if (typeof s.half !== 'boolean') s.half = !HALF_OFF.test(s.name); });
-  // Le salse sono arrivate dopo: le aggiungo una volta sola anche a chi aveva gia' l'app.
+  // Salse e fresco sono arrivati dopo: li aggiungo una volta sola anche a chi aveva gia' l'app.
   st.added ||= {};
-  if (!st.added.salse && Array.isArray(st.catalog)) {
-    st.added.salse = true;
-    const manca = n => !st.catalog.some(s => String(s.name).trim().toUpperCase() === n);
-    const aggiungi = (n, lista) => { if (manca(n)) st.catalog.push({ id: uid(), name: n, half: true, items: lista.map(x => ({ id: uid(), name: x })) }); };
-    aggiungi('SALSE DIP', SALSE_DIP);
-    aggiungi('SALSE BOTTIGLIA', SALSE_BOTT);
+  if (Array.isArray(st.catalog)) {
+    const trova = n => st.catalog.find(s => String(s.name).trim().toUpperCase() === n);
+    const aggiungiCat = (n, lista) => { if (!trova(n)) st.catalog.push({ id: uid(), name: n, half: true, items: lista.map(x => ({ id: uid(), name: x })) }); };
+    // Aggiunge voci a una categoria che c'e' gia', saltando quelle che l'utente ha gia' scritto.
+    const aggiungiVoci = (n, lista) => {
+      const s = trova(n); if (!s) return;
+      lista.forEach(x => { if (!s.items.some(i => String(i.name).trim().toLowerCase() === x.toLowerCase())) s.items.push({ id: uid(), name: x }); });
+    };
+    if (!st.added.salse) {
+      st.added.salse = true;
+      aggiungiCat('SALSE DIP', SALSE_DIP);
+      aggiungiCat('SALSE BOTTIGLIA', SALSE_BOTT);
+    }
+    if (!st.added.fresco) {
+      st.added.fresco = true;
+      aggiungiCat('FRESCO', FRESCO);
+      aggiungiVoci('SALSE BOTTIGLIA', ['Supercharger', 'BBQ']);
+    }
   }
   return st;
 }
