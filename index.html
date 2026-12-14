@@ -80,8 +80,19 @@
   th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
   th{font-size:12px;color:var(--muted);font-weight:600}
   td.n,th.n{text-align:right}
-  .hist-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .hist-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
   .hist-item:first-child{border-top:0}
+  .cart{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden}
+  .cart-h{display:flex;align-items:center;gap:9px;padding:10px 12px;background:var(--soft);cursor:pointer;user-select:none;font-weight:650}
+  .cart-b{padding:2px 12px 6px}
+  .cart.closed > .cart-b{display:none}
+  .cart.closed > .cart-h .chev{transform:rotate(-90deg)}
+  .cart .cart{margin:8px 0;border-radius:8px}
+  .cart .cart > .cart-h{background:transparent;font-weight:500;padding:8px 10px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+  .seg button{font:inherit;font-size:13px;border:0;background:var(--field);color:var(--ink);padding:7px 11px;cursor:pointer}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on{background:var(--accent);color:var(--accent-ink)}
   .edit-sect{margin-bottom:18px}
   .edit-row{display:flex;gap:6px;align-items:center;padding:4px 0}
   .edit-row input{flex:1}
@@ -204,9 +215,14 @@
   <section class="panel" id="p-hist">
     <div class="card">
       <div class="row"><strong class="grow">Archivio inventari</strong></div>
-      <p class="muted small">Qui restano tutti gli inventari che hai chiuso e salvato. Apri uno per rivederlo: accanto a ogni numero trovi la differenza rispetto all'inventario precedente dello stesso tipo.</p>
+      <p class="muted small">Gli inventari che hai chiuso e salvato, in cartelle per anno e per mese: tocca una cartella per aprirla. Apri un inventario per rivederlo: accanto a ogni numero trovi la differenza rispetto al precedente dello stesso tipo.</p>
       <div class="row noprint">
         <input type="search" id="qHist" class="grow" placeholder="Cerca per data: 2026, 12/2026, 13/12/2026…">
+        <div class="seg" id="segTipo">
+          <button data-tipo="tutti" class="on">Tutti</button>
+          <button data-tipo="full">Mensili</button>
+          <button data-tipo="half">Metà mese</button>
+        </div>
       </div>
       <div id="histList" style="margin-top:8px"></div>
     </div>
@@ -920,11 +936,15 @@ const normDate = s => String(s ?? '').toLowerCase().replace(/\s+/g, '');
 const prevOf = h => S.history.filter(x => (x.mode === 'half') === (h.mode === 'half'))[
   S.history.filter(x => (x.mode === 'half') === (h.mode === 'half')).indexOf(h) + 1];
 
+const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+let filtroTipo = 'tutti';
+const cartelleAperte = new Set();
+
 function histCard(h){
   const done = h.rows.filter(r => hasVal(r, h.cols)).length;
   const note = Object.keys(h.notes || {}).length;
   return `<div class="hist-item" data-id="${h.id}">
-    <div class="grow"><strong>${fmtDate(h.date)}</strong>
+    <div class="grow"><strong>${fmtDate(h.date)}</strong> <span class="tag">${h.mode === 'half' ? 'Metà mese' : 'Mensile'}</span>
       <div class="small muted">${done}/${h.rows.length} articoli contati${note ? ` · ${note} ${note === 1 ? 'nota' : 'note'} di categoria` : ''}</div></div>
     <button class="btn" data-act="view">Apri</button>
     <button class="btn" data-act="xlsx">Excel</button>
@@ -937,25 +957,71 @@ function renderHistory(){
   const el = document.getElementById('histList');
   if (!S.history.length) { el.innerHTML = '<p class="muted">Nessun inventario salvato. Quando finisci un conteggio premi “Chiudi e salva” e lo ritrovi qui.</p>'; return; }
   const q = normDate($qHist.value);
-  const match = h => !q || normDate(fmtDate(h.date)).includes(q) || normDate(h.date).includes(q);
-  const gruppi = [
-    ['Inventari mensili', S.history.filter(h => h.mode !== 'half')],
-    ['Inventari di metà mese', S.history.filter(h => h.mode === 'half')]
-  ];
-  el.innerHTML = gruppi.map(([titolo, lista]) => {
-    const vis = lista.filter(match);
-    return `<div style="margin-bottom:18px">
-      <div class="row" style="border-bottom:1px solid var(--line);padding-bottom:6px">
-        <strong class="grow">${titolo}</strong>
-        <span class="tag">${vis.length}${q && vis.length !== lista.length ? ' di ' + lista.length : ''}</span>
-      </div>
-      ${vis.length ? vis.map(histCard).join('')
-        : `<p class="muted small" style="padding-top:8px">${q ? 'Nessuno con questa data.' : 'Nessuno ancora.'}</p>`}
+  const match = h => (!q || normDate(fmtDate(h.date)).includes(q) || normDate(h.date).includes(q))
+    && (filtroTipo === 'tutti' || (filtroTipo === 'half') === (h.mode === 'half'));
+  const vis = S.history.filter(match);
+  if (!vis.length) {
+    el.innerHTML = `<p class="muted">Nessun inventario con questa ricerca. <button class="btn small" id="btnPulisci">Mostra tutto</button></p>`;
+    document.getElementById('btnPulisci').onclick = () => { $qHist.value = ''; filtroTipo = 'tutti'; renderTipo(); renderHistory(); };
+    return;
+  }
+
+  // Cartella anno, dentro cartella mese: cosi' si trova a colpo d'occhio.
+  const anni = {};
+  vis.forEach(h => {
+    const [y, m] = String(h.date).split('-');
+    (anni[y] ||= {});
+    (anni[y][m] ||= []).push(h);
+  });
+  const ordina = o => Object.keys(o).sort().reverse();
+
+  // Alla prima apertura mostro gia' aperto l'ultimo mese dell'ultimo anno.
+  if (!cartelleAperte.size) {
+    const y = ordina(anni)[0];
+    if (y) { cartelleAperte.add('a' + y); cartelleAperte.add('m' + y + '-' + ordina(anni[y])[0]); }
+  }
+  const aperta = k => q ? true : cartelleAperte.has(k);
+
+  el.innerHTML = ordina(anni).map(y => {
+    const mesi = anni[y];
+    const quanti = Object.values(mesi).reduce((n, l) => n + l.length, 0);
+    return `<div class="cart ${aperta('a' + y) ? '' : 'closed'}" data-k="a${y}">
+      <div class="cart-h"><span class="chev">▾</span><span class="grow">${y}</span><span class="tag">${quanti}</span></div>
+      <div class="cart-b">${ordina(mesi).map(m => {
+        const k = 'm' + y + '-' + m;
+        return `<div class="cart ${aperta(k) ? '' : 'closed'}" data-k="${k}">
+          <div class="cart-h"><span class="chev">▾</span><span class="grow">${MESI[+m - 1]}</span><span class="tag">${mesi[m].length}</span></div>
+          <div class="cart-b">${mesi[m].map(histCard).join('')}</div>
+        </div>`;
+      }).join('')}</div>
     </div>`;
   }).join('');
 }
 
+function renderTipo(){
+  document.querySelectorAll('#segTipo button').forEach(b => b.classList.toggle('on', b.dataset.tipo === filtroTipo));
+}
+document.getElementById('segTipo').onclick = e => {
+  const b = e.target.closest('button[data-tipo]'); if (!b) return;
+  filtroTipo = b.dataset.tipo; renderTipo(); renderHistory();
+};
+
 document.getElementById('histList').onclick = e => {
+  const t = e.target.closest('.cart-h');
+  if (t) {
+    const cart = t.parentElement, k = cart.dataset.k;
+    cart.classList.toggle('closed');
+    if (cart.classList.contains('closed')) cartelleAperte.delete(k);
+    else {
+      cartelleAperte.add(k);
+      // Aprendo un anno apro anche il suo mese piu' recente: un tocco in meno.
+      const mesi = [...cart.querySelectorAll(':scope > .cart-b > .cart')];
+      if (mesi.length && mesi.every(m => m.classList.contains('closed'))) {
+        mesi[0].classList.remove('closed'); cartelleAperte.add(mesi[0].dataset.k);
+      }
+    }
+    return;
+  }
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const id = b.closest('.hist-item').dataset.id;
   const idx = S.history.findIndex(h => h.id === id), h = S.history[idx];
