@@ -859,7 +859,10 @@ function foglioXml(inv){
     if (!g || g.sect !== x.sect) { g = { sect: x.sect, rows: [] }; gruppi.push(g); }
     g.rows.push(x);
   });
-  const pieni = gruppi.filter(g => g.rows.some(x => hasVal(x, inv.cols)));
+  // Nel file finiscono solo le righe con un numero: niente righe vuote da scorrere.
+  const pieni = gruppi
+    .map(g => ({ sect: g.sect, rows: g.rows.filter(x => hasVal(x, inv.cols)) }))
+    .filter(g => g.rows.length);
   const saltate = gruppi.length - pieni.length;
   const contati = inv.rows.filter(x => hasVal(x, inv.cols)).length;
 
