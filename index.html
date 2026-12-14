@@ -835,7 +835,7 @@ const XLSX_STILI = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
-<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
 <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
 <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
@@ -851,37 +851,53 @@ function foglioXml(inv){
   let r = 1;
 
   righe.push(`<row r="${r}" ht="21" customHeight="1">${cellaT(r, 0, 'Inventario del ' + fmtDate(inv.date), 1)}</row>`);
+
+  // Le categorie dove non e' stato scritto nessun numero non finiscono nel file.
+  const gruppi = [];
+  inv.rows.forEach(x => {
+    let g = gruppi[gruppi.length - 1];
+    if (!g || g.sect !== x.sect) { g = { sect: x.sect, rows: [] }; gruppi.push(g); }
+    g.rows.push(x);
+  });
+  const pieni = gruppi.filter(g => g.rows.some(x => hasVal(x, inv.cols)));
+  const saltate = gruppi.length - pieni.length;
   const contati = inv.rows.filter(x => hasVal(x, inv.cols)).length;
+
   r = 2;
-  righe.push(`<row r="${r}">${cellaT(r, 0, `${MODE_NAME[inv.mode === 'half' ? 'half' : 'full']} \u00B7 ${inv.rows.length} articoli \u00B7 ${contati} ${contati === 1 ? 'contato' : 'contati'}`, 2)}</row>`);
+  righe.push(`<row r="${r}">${cellaT(r, 0,
+    `${MODE_NAME[inv.mode === 'half' ? 'half' : 'full']} \u00B7 ${contati} ${contati === 1 ? 'articolo contato' : 'articoli contati'}`
+    + ` \u00B7 ${pieni.length} ${pieni.length === 1 ? 'categoria' : 'categorie'}`
+    + (saltate ? ` \u00B7 ${saltate} senza numeri non ${saltate === 1 ? 'riportata' : 'riportate'}` : ''), 2)}</row>`);
   r = 3;
   righe.push(`<row r="${r}" ht="22" customHeight="1">${
     cellaT(r, 0, 'Articolo', 3) +
     inv.cols.map((c, k) => cellaT(r, k + 1, c.name, 4)).join('') +
     cellaT(r, nCol - 1, 'Note', 3)}</row>`);
 
-  let sect = '';
-  inv.rows.forEach(x => {
-    if (x.sect !== sect) {
-      sect = x.sect; r++;
-      const nt = (inv.notes || {})[sect] || '';
-      righe.push(`<row r="${r}" ht="19" customHeight="1">${
-        cellaT(r, 0, sect, 5) +
-        inv.cols.map((c, k) => cellaV(r, k + 1, 5)).join('') +
-        (nt ? cellaT(r, nCol - 1, nt, 6) : cellaV(r, nCol - 1, 5))}</row>`);
-    }
+  pieni.forEach(g => {
     r++;
-    const valori = inv.cols.map((c, k) => {
-      const v = x[c.id];
-      if (v === '' || v == null) return cellaV(r, k + 1, 7);
-      const n = parseFloat(String(v).replace(',', '.'));
-      return isFinite(n) ? cellaN(r, k + 1, n, 8) : cellaT(r, k + 1, String(v), 7);
-    }).join('');
-    righe.push(`<row r="${r}">${cellaT(r, 0, x.name, 7) + valori + (x.n ? cellaT(r, nCol - 1, x.n, 7) : cellaV(r, nCol - 1, 7))}</row>`);
+    const nt = (inv.notes || {})[g.sect] || '';
+    righe.push(`<row r="${r}" ht="19" customHeight="1">${
+      cellaT(r, 0, g.sect, 5) +
+      inv.cols.map((c, k) => cellaV(r, k + 1, 5)).join('') +
+      (nt ? cellaT(r, nCol - 1, nt, 6) : cellaV(r, nCol - 1, 5))}</row>`);
+    g.rows.forEach(x => {
+      r++;
+      const valori = inv.cols.map((c, k) => {
+        const v = x[c.id];
+        if (v === '' || v == null) return cellaV(r, k + 1, 7);
+        const n = parseFloat(String(v).replace(',', '.'));
+        return isFinite(n) ? cellaN(r, k + 1, n, 8) : cellaT(r, k + 1, String(v), 8);
+      }).join('');
+      righe.push(`<row r="${r}">${cellaT(r, 0, x.name, 7) + valori + (x.n ? cellaT(r, nCol - 1, x.n, 7) : cellaV(r, nCol - 1, 7))}</row>`);
+    });
   });
 
+  if (!pieni.length) { r++; righe.push(`<row r="${r}">${cellaT(r, 0, 'Nessun numero scritto in questo inventario.', 2)}</row>`); }
+
+  // Colonne strette e tutte uguali: i numeri restano sotto la loro intestazione.
   const larghezze = `<col min="1" max="1" width="30" customWidth="1"/>`
-    + inv.cols.map((c, k) => `<col min="${k + 2}" max="${k + 2}" width="${Math.max(11, c.name.length + 4)}" customWidth="1"/>`).join('')
+    + inv.cols.map((c, k) => `<col min="${k + 2}" max="${k + 2}" width="${Math.max(10, c.name.length + 2.5)}" customWidth="1"/>`).join('')
     + `<col min="${nCol}" max="${nCol}" width="34" customWidth="1"/>`;
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
